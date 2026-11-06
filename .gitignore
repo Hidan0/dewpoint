@@ -1,0 +1,14 @@
+# Build output
+target/
+debug/
+
+# Editor configuration
+.vscode/
+.zed/
+.helix/
+
+# rustfmt backups
+**/*.rs.bk
+
+# OS files
+**/.DS_Store
