@@ -3,6 +3,27 @@ fn main() {
     println!("cargo:rustc-link-arg=-Tdefmt.x");
     // make sure linkall.x is the last linker script (otherwise might cause problems with flip-link)
     println!("cargo:rustc-link-arg=-Tlinkall.x");
+
+    // load wifi credential from .env file
+    println!("cargo:rerun-if-changed=.env");
+    match std::fs::read_to_string(".env") {
+        Ok(env_f) => {
+            for line in env_f.lines() {
+                if let Some((l, r)) = line.split_once('=') {
+                    let key = l.trim().trim_matches('"');
+                    let value = r.trim().trim_matches('"');
+
+                    match key {
+                        "WIFI_SSID" | "WIFI_PWD" => {
+                            println!("cargo:rustc-env={}={}", key, value);
+                        }
+                        _ => (),
+                    }
+                }
+            }
+        }
+        Err(e) => panic!("Failed to read `.env` file: {e}"),
+    }
 }
 
 fn linker_be_nice() {

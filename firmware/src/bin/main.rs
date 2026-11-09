@@ -24,6 +24,9 @@ use dewpoint_firmware::aht20::Aht20;
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
 esp_bootloader_esp_idf::esp_app_desc!();
 
+const WIFI_SSID: &str = env!("WIFI_SSID");
+const WIFI_PWD: &str = env!("WIFI_PWD");
+
 #[allow(
     clippy::large_stack_frames,
     reason = "it's not unusual to allocate larger buffers etc. in main"
@@ -53,7 +56,7 @@ async fn main(spawner: Spawner) -> ! {
     spawner.spawn(monitor_values(aht20).unwrap());
 
     loop {
-        info!("Hello world");
+        info!("{} - {}", WIFI_SSID, WIFI_PWD);
         Timer::after_millis(10000).await;
     }
 }
