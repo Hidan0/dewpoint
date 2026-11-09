@@ -9,12 +9,15 @@
 
 use defmt::info;
 use embassy_executor::Spawner;
-use embassy_time::{Duration, Timer};
+use embassy_time::{Delay, Timer};
 use esp_hal::clock::CpuClock;
+use esp_hal::i2c;
 use esp_hal::timer::timg::TimerGroup;
 use panic_rtt_target as _;
 
 extern crate alloc;
+
+use dewpoint_firmware::aht20::Aht20;
 
 // This creates a default app-descriptor required by the esp-idf bootloader.
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
@@ -25,28 +28,11 @@ esp_bootloader_esp_idf::esp_app_desc!();
     reason = "it's not unusual to allocate larger buffers etc. in main"
 )]
 #[esp_rtos::main]
-async fn main(spawner: Spawner) -> ! {
-    // generator version: 2.0.0
-    // generator parameters: -o esp32c3 -o unstable-hal -o embassy -o alloc -o wifi -o probe-rs -o defmt -o panic-rtt-target -o neovim-rustaceanvim -o esp32c3-mini-1
-
+async fn main(_spawner: Spawner) -> ! {
     rtt_target::rtt_init_defmt!();
 
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
-
-    // The following pins are used to bootstrap the chip. They are available
-    // for use, but check the datasheet of the module for more information on them.
-    // - GPIO2
-    // - GPIO8
-    // - GPIO9
-    // These GPIO pins are in use by some feature of the module and should not be used.
-    let _gpio11 = peripherals.GPIO11;
-    let _gpio12 = peripherals.GPIO12;
-    let _gpio13 = peripherals.GPIO13;
-    let _gpio14 = peripherals.GPIO14;
-    let _gpio15 = peripherals.GPIO15;
-    let _gpio16 = peripherals.GPIO16;
-    let _gpio17 = peripherals.GPIO17;
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 66320);
 
@@ -55,18 +41,19 @@ async fn main(spawner: Spawner) -> ! {
 
     info!("Embassy initialized!");
 
-    let _wifi_controller =
-        esp_radio::wifi::WifiController::new(peripherals.WIFI, Default::default())
-            .expect("Failed to initialize Wi-Fi controller");
-    let _wifi_interface = esp_radio::wifi::Interface::station();
+    let i2c_config = i2c::master::Config::default();
+    let i2c = i2c::master::I2c::new(peripherals.I2C0, i2c_config)
+        .unwrap()
+        .with_sda(peripherals.GPIO8)
+        .with_scl(peripherals.GPIO10)
+        .into_async();
 
-    // TODO: Spawn some tasks
-    let _ = spawner;
+    let mut aht20 = Aht20::new(i2c, Delay);
+    aht20.init().await.unwrap();
 
     loop {
-        info!("Hello world!");
-        Timer::after(Duration::from_secs(1)).await;
+        let m = aht20.measure().await.unwrap();
+        info!("{}", m);
+        Timer::after_millis(1000).await;
     }
-
-    // for inspiration have a look at the examples at https://github.com/esp-rs/esp-hal/tree/esp-hal-v1.2.2/examples
 }
