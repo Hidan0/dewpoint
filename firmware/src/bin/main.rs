@@ -7,12 +7,13 @@
 )]
 #![deny(clippy::large_stack_frames)]
 
-use defmt::info;
+use defmt::{error, info};
 use embassy_executor::Spawner;
-use embassy_time::{Delay, Timer};
+use embassy_time::{Delay, Duration, Ticker, Timer};
 use esp_hal::clock::CpuClock;
-use esp_hal::i2c;
+use esp_hal::i2c::master::I2c;
 use esp_hal::timer::timg::TimerGroup;
+use esp_hal::{Async, i2c};
 use panic_rtt_target as _;
 
 extern crate alloc;
@@ -28,7 +29,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
     reason = "it's not unusual to allocate larger buffers etc. in main"
 )]
 #[esp_rtos::main]
-async fn main(_spawner: Spawner) -> ! {
+async fn main(spawner: Spawner) -> ! {
     rtt_target::rtt_init_defmt!();
 
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
@@ -48,12 +49,25 @@ async fn main(_spawner: Spawner) -> ! {
         .with_scl(peripherals.GPIO10)
         .into_async();
 
-    let mut aht20 = Aht20::new(i2c, Delay);
-    aht20.init().await.unwrap();
+    let aht20 = Aht20::new(i2c, Delay);
+    spawner.spawn(monitor_values(aht20).unwrap());
 
     loop {
-        let m = aht20.measure().await.unwrap();
-        info!("{}", m);
-        Timer::after_millis(1000).await;
+        info!("Hello world");
+        Timer::after_millis(10000).await;
+    }
+}
+
+#[embassy_executor::task]
+async fn monitor_values(mut aht20: Aht20<I2c<'static, Async>, Delay>) {
+    aht20.init().await.unwrap(); // Panic for now
+    let mut ticker = Ticker::every(Duration::from_millis(1000));
+
+    loop {
+        match aht20.measure().await {
+            Ok(m) => info!("{}", m),
+            Err(e) => error!("Failed to read measurement: {}", e),
+        };
+        ticker.next().await;
     }
 }
