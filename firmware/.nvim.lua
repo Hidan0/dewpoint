@@ -1,14 +1,14 @@
 -- You must enable the exrc setting in neovim for this config file to be used.
 local rust_analyzer = {
-    cargo = {
-        target = "riscv32imc-unknown-none-elf",
-        allTargets = false,
-    },
+	cargo = {
+		target = "riscv32imc-unknown-none-elf",
+		allTargets = false,
+	},
 }
 
--- Note the rustaceanvim name of the language server is rust-analyzer with a dash.
-vim.lsp.config("rust-analyzer", {
-    settings = {
-        ["rust-analyzer"] = rust_analyzer,
-    },
+-- Note the lspconfig name of the language server is rust_analyzer with an underscore.
+vim.lsp.config("rust_analyzer", {
+	settings = {
+		["rust-analyzer"] = rust_analyzer,
+	},
 })
