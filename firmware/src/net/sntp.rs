@@ -1,29 +1,39 @@
-use core::net::{IpAddr, SocketAddr};
+use core::{
+    cell::Cell,
+    net::{IpAddr, SocketAddr},
+};
 
-use defmt::info;
+use critical_section::Mutex;
+use defmt::{debug, info};
 use embassy_net::{
     Stack,
     dns::DnsQueryType,
     udp::{PacketMetadata, UdpSocket},
 };
-use embassy_time::Duration;
-use esp_hal::rtc_cntl::Rtc;
+use embassy_time::{Duration, Instant};
 use sntpc::{NtpContext, NtpTimestampGenerator};
 use sntpc_net_embassy::UdpSocketWrapper;
 
 use crate::net::Error;
 
 const NTP_SERVER: &str = "pool.ntp.org";
+const NTP_PORT: u16 = 5173;
+static TIME: Mutex<Cell<Option<Time>>> = Mutex::new(Cell::new(None));
 
 #[derive(Clone, Copy)]
-struct Timestamp<'a> {
-    rtc: &'a Rtc<'a>,
+struct Time {
+    unix_epoch: u64,
+    instant: Instant,
+}
+
+#[derive(Clone, Copy)]
+struct Timestamp {
     current_time_us: u64,
 }
 
-impl NtpTimestampGenerator for Timestamp<'_> {
+impl NtpTimestampGenerator for Timestamp {
     fn init(&mut self) {
-        self.current_time_us = self.rtc.current_time_us();
+        self.current_time_us = current_time().unwrap_or_else(|| Instant::now().as_micros());
     }
 
     fn timestamp_sec(&self) -> u64 {
@@ -51,11 +61,9 @@ pub async fn get_ntp_addr(stack: Stack<'static>) -> Result<IpAddr, Error> {
     Ok(ntp_addr)
 }
 
-pub async fn update_time(
-    stack: Stack<'static>,
-    ntp_addr: IpAddr,
-    rtc: &esp_hal::rtc_cntl::Rtc<'static>,
-) -> Result<(), Error> {
+pub async fn update_time(stack: Stack<'static>) -> Result<(), Error> {
+    let ntp_addr = get_ntp_addr(stack).await?;
+
     let mut rx_meta = [PacketMetadata::EMPTY; 16];
     let mut rx_buffer = [0; 48];
     let mut tx_meta = [PacketMetadata::EMPTY; 16];
@@ -69,10 +77,7 @@ pub async fn update_time(
         &mut tx_buffer,
     );
 
-    if let Err(e) = socket.bind(5173) {
-        return Err(Error::UdpSocketBind(e));
-    }
-
+    socket.bind(NTP_PORT).map_err(Error::UdpSocketBind)?;
     let socket = UdpSocketWrapper::new(socket);
 
     match embassy_time::with_timeout(
@@ -80,23 +85,32 @@ pub async fn update_time(
         sntpc::get_time(
             SocketAddr::from((ntp_addr, 123)),
             &socket,
-            NtpContext::new(Timestamp {
-                rtc,
-                current_time_us: 0,
-            }),
+            NtpContext::new(Timestamp { current_time_us: 0 }),
         ),
     )
     .await
     {
         Ok(res) => match res {
             Ok(time) => {
-                let prev = rtc.current_time_us();
-                rtc.set_current_time_us(
-                    (time.seconds * 1_000_000) + ((time.seconds_fraction as u64 * 1_000_000) >> 32),
-                );
+                let current_epoch =
+                    (time.seconds * 1_000_000) + ((time.seconds_fraction as u64 * 1_000_000) >> 32);
+                let now = Instant::now();
 
-                info!("Updated current time: {}.", rtc.current_time_us(),);
-                info!("Previous was: {}.", prev);
+                let prev = critical_section::with(|cs| {
+                    TIME.borrow(cs).replace(Some(Time {
+                        unix_epoch: current_epoch,
+                        instant: now,
+                    }))
+                });
+
+                if let Some(prev_time) = prev {
+                    debug!(
+                        "Deviation: {}us",
+                        current_epoch as i64
+                            - (prev_time.unix_epoch as i64
+                                + (now.as_micros() as i64 - prev_time.instant.as_micros() as i64))
+                    );
+                }
 
                 Ok(())
             }
@@ -104,4 +118,12 @@ pub async fn update_time(
         },
         Err(e) => Err(Error::Timeout(e)),
     }
+}
+
+pub fn current_time() -> Option<u64> {
+    critical_section::with(|cs| {
+        TIME.borrow(cs)
+            .get()
+            .map(|time| time.unix_epoch + (Instant::now() - time.instant).as_micros())
+    })
 }

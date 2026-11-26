@@ -27,8 +27,8 @@ pub enum Error {
 }
 
 pub fn init(spawner: Spawner, wifi: esp_hal::peripherals::WIFI<'static>) -> Stack<'static> {
-    let ssid: Ssid = defmt::unwrap!(WIFI_SSID.try_into(), "Can not parse WiFi SSID.");
-    let pwd: Password = defmt::unwrap!(WIFI_PWD.try_into(), "Can not parse WiFi password.");
+    let ssid: Ssid = defmt::unwrap!(WIFI_SSID.try_into(), "Can not parse WiFi SSID");
+    let pwd: Password = defmt::unwrap!(WIFI_PWD.try_into(), "Can not parse WiFi password");
     let station_config = wifi::Config::Station(
         StationConfig::default()
             .with_ssid(ssid)
@@ -42,7 +42,7 @@ pub fn init(spawner: Spawner, wifi: esp_hal::peripherals::WIFI<'static>) -> Stac
             wifi,
             ControllerConfig::default().with_initial_config(station_config),
         ),
-        "Failed to create WiFi controller."
+        "Failed to create WiFi controller"
     );
 
     info!("Wifi configured and started!");
@@ -50,7 +50,7 @@ pub fn init(spawner: Spawner, wifi: esp_hal::peripherals::WIFI<'static>) -> Stac
     info!("Starting initial connection to WiFi...");
     spawner.spawn(defmt::unwrap!(
         connect_to_wifi(controller),
-        "Failed to spawn `connect_to_wifi`."
+        "Failed to spawn `connect_to_wifi`"
     ));
 
     let rng = Rng::new();
@@ -66,7 +66,7 @@ pub fn init(spawner: Spawner, wifi: esp_hal::peripherals::WIFI<'static>) -> Stac
 
     spawner.spawn(defmt::unwrap!(
         net_runner(runner),
-        "Failed to spawn `net_runner`."
+        "Failed to spawn `net_runner`"
     ));
 
     stack

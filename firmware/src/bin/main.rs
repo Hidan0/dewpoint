@@ -9,12 +9,12 @@
 
 use defmt::{error, info};
 use embassy_executor::Spawner;
+use embassy_net::Stack;
 use embassy_time::{Delay, Duration, Ticker, Timer};
 use esp_hal::{
     Async,
     clock::CpuClock,
     i2c::{self, master::I2c},
-    rtc_cntl::Rtc,
     timer::timg::TimerGroup,
 };
 use panic_rtt_target as _;
@@ -38,7 +38,6 @@ async fn main(spawner: Spawner) -> ! {
 
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
-    let rtc = Rtc::new(peripherals.RTC_TIMER);
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 66320);
 
@@ -60,10 +59,7 @@ async fn main(spawner: Spawner) -> ! {
     let net_stack = net::init(spawner, peripherals.WIFI);
     net::wait_for_ip(net_stack).await.unwrap();
 
-    let ntp_addr = net::sntp::get_ntp_addr(net_stack).await.unwrap();
-    net::sntp::update_time(net_stack, ntp_addr, &rtc)
-        .await
-        .unwrap();
+    spawner.spawn(sync_time(net_stack).unwrap());
 
     loop {
         info!("Hello");
@@ -81,6 +77,20 @@ async fn monitor_values(mut aht20: Aht20<I2c<'static, Async>, Delay>) {
             Ok(m) => info!("{}", m),
             Err(e) => error!("Failed to read measurement: {}", e),
         };
+        ticker.next().await;
+    }
+}
+
+#[embassy_executor::task]
+async fn sync_time(stack: Stack<'static>) {
+    let mut ticker = Ticker::every(Duration::from_secs(3600));
+
+    loop {
+        if let Err(e) = net::sntp::update_time(stack).await {
+            error!("Failed to update timer: {}", e);
+        } else {
+            info!("Synchronized time");
+        }
         ticker.next().await;
     }
 }
