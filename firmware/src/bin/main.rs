@@ -99,11 +99,19 @@ async fn sync_time(stack: Stack<'static>) {
     let mut ticker = Ticker::every(Duration::from_secs(3600));
 
     loop {
-        if let Err(e) = net::sntp::update_time(stack).await {
-            error!("Failed to update timer: {}", e);
-        } else {
-            info!("Synchronized time");
+        match net::sntp::get_ntp_addr(stack).await {
+            Ok(ip) => {
+                if let Err(e) = net::sntp::update_time(stack, ip).await {
+                    error!("Failed to update timer: {}", e);
+                } else {
+                    info!("Synchronized time");
+                }
+            }
+            Err(e) => {
+                error!("Failed to fetch SNTP IP: {}", e);
+            }
         }
+
         ticker.next().await;
     }
 }

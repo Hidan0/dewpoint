@@ -50,9 +50,7 @@ pub async fn get_ntp_addr(stack: Stack<'static>) -> Result<IpAddr, Error> {
     Ok(ntp_addr)
 }
 
-pub async fn update_time(stack: Stack<'static>) -> Result<(), Error> {
-    let ntp_addr = get_ntp_addr(stack).await?;
-
+pub async fn update_time(stack: Stack<'static>, ntp_addr: IpAddr) -> Result<(), Error> {
     let mut rx_meta = [PacketMetadata::EMPTY; 16];
     let mut rx_buffer = [0; 48];
     let mut tx_meta = [PacketMetadata::EMPTY; 16];
