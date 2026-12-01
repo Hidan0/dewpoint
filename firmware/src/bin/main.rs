@@ -7,6 +7,8 @@
 )]
 #![deny(clippy::large_stack_frames)]
 
+use core::net::IpAddr;
+
 use defmt::{error, info, warn};
 use embassy_executor::Spawner;
 use embassy_net::Stack;
@@ -96,22 +98,32 @@ async fn monitor_values(mut aht20: Aht20<I2c<'static, Async>, Delay>) {
 
 #[embassy_executor::task]
 async fn sync_time(stack: Stack<'static>) {
-    let mut ticker = Ticker::every(Duration::from_secs(3600));
+    let mut sntp_ip: Option<IpAddr> = None;
 
     loop {
-        match net::sntp::get_ntp_addr(stack).await {
-            Ok(ip) => {
-                if let Err(e) = net::sntp::update_time(stack, ip).await {
-                    error!("Failed to update timer: {}", e);
-                } else {
-                    info!("Synchronized time");
-                }
+        match try_sync(stack, &mut sntp_ip).await {
+            Ok(_) => {
+                info!("Synchronized time");
+                Timer::after(Duration::from_secs(3600)).await;
             }
             Err(e) => {
-                error!("Failed to fetch SNTP IP: {}", e);
+                error!("Failed to update timer: {}", e);
+                sntp_ip = None;
+                Timer::after(Duration::from_secs(60)).await;
             }
         }
-
-        ticker.next().await;
     }
+}
+
+async fn try_sync(stack: Stack<'static>, ntp_ip: &mut Option<IpAddr>) -> Result<(), net::Error> {
+    let ip = match *ntp_ip {
+        Some(ip) => ip,
+        None => {
+            let ip = net::sntp::get_ntp_addr(stack).await?;
+            *ntp_ip = Some(ip);
+            ip
+        }
+    };
+
+    net::sntp::update_time(stack, ip).await
 }
