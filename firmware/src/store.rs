@@ -42,7 +42,7 @@ pub fn push(sample: Sample) {
 }
 
 pub fn last() -> Option<Sample> {
-    critical_section::with(|cs| STORE.borrow_ref(cs).last().copied())
+    critical_section::with(|cs| STORE.borrow_ref(cs).recent().copied())
 }
 
 pub fn window_from(from_s: u64, out: &mut heapless::Vec<Sample, MAX_DAILY_SAMPLES>) {
