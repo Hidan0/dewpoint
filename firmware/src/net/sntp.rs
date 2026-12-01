@@ -1,9 +1,5 @@
-use core::{
-    cell::Cell,
-    net::{IpAddr, SocketAddr},
-};
+use core::net::{IpAddr, SocketAddr};
 
-use critical_section::Mutex;
 use defmt::{debug, info};
 use embassy_net::{
     Stack,
@@ -14,17 +10,10 @@ use embassy_time::{Duration, Instant};
 use sntpc::{NtpContext, NtpTimestampGenerator};
 use sntpc_net_embassy::UdpSocketWrapper;
 
-use crate::net::Error;
+use crate::{net::Error, time};
 
 const NTP_SERVER: &str = "pool.ntp.org";
 const NTP_PORT: u16 = 5173;
-static TIME: Mutex<Cell<Option<Time>>> = Mutex::new(Cell::new(None));
-
-#[derive(Clone, Copy)]
-struct Time {
-    unix_epoch: u64,
-    instant: Instant,
-}
 
 #[derive(Clone, Copy)]
 struct Timestamp {
@@ -33,7 +22,7 @@ struct Timestamp {
 
 impl NtpTimestampGenerator for Timestamp {
     fn init(&mut self) {
-        self.current_time_us = current_time().unwrap_or_else(|| Instant::now().as_micros());
+        self.current_time_us = time::unix_us().unwrap_or_else(|| Instant::now().as_micros());
     }
 
     fn timestamp_sec(&self) -> u64 {
@@ -96,19 +85,15 @@ pub async fn update_time(stack: Stack<'static>) -> Result<(), Error> {
                     (time.seconds * 1_000_000) + ((time.seconds_fraction as u64 * 1_000_000) >> 32);
                 let now = Instant::now();
 
-                let prev = critical_section::with(|cs| {
-                    TIME.borrow(cs).replace(Some(Time {
-                        unix_epoch: current_epoch,
-                        instant: now,
-                    }))
-                });
+                let prev = time::update_current(current_epoch, now);
 
                 if let Some(prev_time) = prev {
                     debug!(
                         "Deviation: {}us",
                         current_epoch as i64
-                            - (prev_time.unix_epoch as i64
-                                + (now.as_micros() as i64 - prev_time.instant.as_micros() as i64))
+                            - (prev_time.unix_epoch() as i64
+                                + (now.as_micros() as i64
+                                    - prev_time.instant().as_micros() as i64))
                     );
                 }
 
@@ -118,12 +103,4 @@ pub async fn update_time(stack: Stack<'static>) -> Result<(), Error> {
         },
         Err(e) => Err(Error::Timeout(e)),
     }
-}
-
-pub fn current_time() -> Option<u64> {
-    critical_section::with(|cs| {
-        TIME.borrow(cs)
-            .get()
-            .map(|time| time.unix_epoch + (Instant::now() - time.instant).as_micros())
-    })
 }

@@ -7,7 +7,7 @@
 )]
 #![deny(clippy::large_stack_frames)]
 
-use defmt::{error, info};
+use defmt::{error, info, warn};
 use embassy_executor::Spawner;
 use embassy_net::Stack;
 use embassy_time::{Delay, Duration, Ticker, Timer};
@@ -21,8 +21,12 @@ use panic_rtt_target as _;
 
 extern crate alloc;
 
-use dewpoint_firmware::aht20::Aht20;
-use dewpoint_firmware::net;
+use dewpoint_firmware::{
+    aht20::Aht20,
+    net,
+    store::{self, Sample},
+    time,
+};
 
 // This creates a default app-descriptor required by the esp-idf bootloader.
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
@@ -74,7 +78,16 @@ async fn monitor_values(mut aht20: Aht20<I2c<'static, Async>, Delay>) {
 
     loop {
         match aht20.measure().await {
-            Ok(m) => info!("{}", m),
+            Ok(m) => {
+                if let Some(time) = time::unix_secs() {
+                    let s = Sample::new(m, time);
+                    store::push(s);
+
+                    info!("Stored: {}", s);
+                } else {
+                    warn!("Time missing, can not store sample: {}", m);
+                }
+            }
             Err(e) => error!("Failed to read measurement: {}", e),
         };
         ticker.next().await;
