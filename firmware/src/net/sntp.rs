@@ -79,8 +79,9 @@ pub async fn update_time(stack: Stack<'static>, ntp_addr: IpAddr) -> Result<(), 
     {
         Ok(res) => match res {
             Ok(time) => {
-                let current_epoch =
-                    (time.seconds * 1_000_000) + ((time.seconds_fraction as u64 * 1_000_000) >> 32);
+                let current_epoch = (time.seconds * 1_000_000)
+                    + ((time.seconds_fraction as u64 * 1_000_000) >> 32)
+                    + time.roundtrip / 2;
                 let now = Instant::now();
 
                 let prev = time::update_current(current_epoch, now);
