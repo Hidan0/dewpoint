@@ -14,7 +14,8 @@ fn main() {
                     let value = r.trim().trim_matches('"');
 
                     match key {
-                        "WIFI_SSID" | "WIFI_PWD" => {
+                        "WIFI_SSID" | "WIFI_PWD" | "MQTT_SERVER" | "MQTT_PORT" | "MQTT_USER"
+                        | "MQTT_PWD" => {
                             println!("cargo:rustc-env={}={}", key, value);
                         }
                         _ => (),

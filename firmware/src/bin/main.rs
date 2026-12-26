@@ -12,6 +12,7 @@ use core::net::IpAddr;
 use defmt::{error, info, warn};
 use embassy_executor::Spawner;
 use embassy_net::Stack;
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_time::{Delay, Duration, Ticker, Timer};
 use esp_hal::{
     Async,
@@ -33,6 +34,8 @@ use dewpoint_firmware::{
 // This creates a default app-descriptor required by the esp-idf bootloader.
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
 esp_bootloader_esp_idf::esp_app_desc!();
+
+static SAMPLE_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
 #[allow(
     clippy::large_stack_frames,
@@ -67,10 +70,7 @@ async fn main(spawner: Spawner) -> ! {
 
     spawner.spawn(sync_time(net_stack).unwrap());
 
-    loop {
-        info!("Hello");
-        Timer::after_millis(600000).await;
-    }
+    net::mqtt::mqtt_task(net_stack, &SAMPLE_SIGNAL).await;
 }
 
 #[embassy_executor::task]
@@ -84,6 +84,7 @@ async fn monitor_values(mut aht20: Aht20<I2c<'static, Async>, Delay>) {
                 if let Some(time) = time::unix_secs() {
                     let s = Sample::new(m, time);
                     store::push(s);
+                    SAMPLE_SIGNAL.signal(());
 
                     info!("Stored: {}", s);
                 } else {

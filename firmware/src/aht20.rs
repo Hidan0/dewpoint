@@ -2,6 +2,7 @@ use embedded_hal_async::{
     delay::DelayNs,
     i2c::{I2c, SevenBitAddress},
 };
+use serde::Serialize;
 
 pub const I2C_ADDR: SevenBitAddress = 0x38;
 const MEASURE_MAX_ATTEMPTS: u8 = 5;
@@ -41,7 +42,7 @@ impl From<Commands> for u8 {
 
 /// Raw sensor readings: 20-bit values as returned by the AHT20.
 /// The `defmt::Format` impl prints them converted to °C and %RH.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct Measurement {
     pub temperature: u32,
     pub relative_humidity: u32,

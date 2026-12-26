@@ -2,6 +2,7 @@ use core::cell::RefCell;
 
 use critical_section::Mutex;
 use heapless::HistoryBuf;
+use serde::Serialize;
 
 use crate::aht20::Measurement;
 
@@ -11,7 +12,7 @@ const MAX_WINDOW_SAMPLES: usize = 60;
 static STORE: Mutex<RefCell<HistoryBuf<Sample, MAX_DAILY_SAMPLES>>> =
     Mutex::new(RefCell::new(HistoryBuf::new()));
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Serialize)]
 pub struct Sample {
     measurement: Measurement,
     timestamp_s: u64,

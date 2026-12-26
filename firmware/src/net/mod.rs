@@ -9,12 +9,13 @@ use esp_radio::wifi::{
 };
 use static_cell::StaticCell;
 
+pub mod mqtt;
 pub mod sntp;
 
 const WIFI_SSID: &str = env!("WIFI_SSID");
 const WIFI_PWD: &str = env!("WIFI_PWD");
 
-static NET_STACK_RESOURCES: StaticCell<StackResources<3>> = StaticCell::new();
+static NET_STACK_RESOURCES: StaticCell<StackResources<4>> = StaticCell::new();
 
 #[derive(Debug, defmt::Format)]
 pub enum Error {
@@ -60,7 +61,7 @@ pub fn init(spawner: Spawner, wifi: esp_hal::peripherals::WIFI<'static>) -> Stac
     let (stack, runner) = embassy_net::new(
         wifi_interface,
         cfg,
-        NET_STACK_RESOURCES.init(StackResources::<3>::new()),
+        NET_STACK_RESOURCES.init(StackResources::<4>::new()),
         seed,
     );
 
