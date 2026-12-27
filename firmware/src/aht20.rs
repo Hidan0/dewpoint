@@ -44,7 +44,9 @@ impl From<Commands> for u8 {
 /// The `defmt::Format` impl prints them converted to °C and %RH.
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct Measurement {
+    #[serde(rename = "t")]
     pub temperature: u32,
+    #[serde(rename = "rh")]
     pub relative_humidity: u32,
 }
 

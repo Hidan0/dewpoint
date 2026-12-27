@@ -14,7 +14,9 @@ static STORE: Mutex<RefCell<HistoryBuf<Sample, MAX_DAILY_SAMPLES>>> =
 
 #[derive(Clone, Copy, Serialize)]
 pub struct Sample {
+    #[serde(rename = "m")]
     measurement: Measurement,
+    #[serde(rename = "ts")]
     timestamp_s: u64,
 }
 

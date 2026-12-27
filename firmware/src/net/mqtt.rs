@@ -165,7 +165,7 @@ async fn publish_sample<'c, 's>(client: &mut MqttClient<'c, 's>) -> Result<(), E
     let mut payload: [u8; 128] = [0; 128];
     let len = defmt::unwrap!(
         serde_json_core::to_slice(&sample, &mut payload),
-        "Worst case of `Sample` is 107 bytes"
+        "Worst case of `Sample` is 64 bytes"
     );
 
     match client
