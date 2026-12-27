@@ -17,6 +17,7 @@ use rust_mqtt::{
     header::FixedHeader,
     types::{MqttBinary, MqttString, TopicName},
 };
+use static_cell::StaticCell;
 
 use crate::store;
 
@@ -33,7 +34,6 @@ enum Error {
 
 const CLIENT_BUFFER_LEN: usize = 1024;
 
-const TCP_BUFFER_LEN: usize = 1024;
 const TCP_KEEP_ALIVE_S: u64 = 20;
 const TCP_TIMEOUT_S: u64 = TCP_KEEP_ALIVE_S + 10;
 const RECONNECT_DELAY_S: u64 = 5;
@@ -43,6 +43,9 @@ const MQTT_PORT: &str = env!("MQTT_PORT");
 const MQTT_USER: &str = env!("MQTT_USER");
 const MQTT_PWD: &str = env!("MQTT_PWD");
 const MQTT_SESSION_EXPIRED_INTERVAL_S: NonZero<u32> = NonZero::new(60u32).unwrap();
+
+static TCP_RX_BUFFER: StaticCell<[u8; 2048]> = StaticCell::new();
+static TCP_TX_BUFFER: StaticCell<[u8; 4096]> = StaticCell::new();
 
 const SAMPLE_TOPIC: TopicName<'static> =
     match TopicName::new(MqttString::from_str_unchecked("dewpoint/sample")) {
@@ -57,14 +60,13 @@ pub async fn mqtt_task(
     signal: &'static Signal<CriticalSectionRawMutex, ()>,
 ) -> ! {
     let mut buf = [0u8; CLIENT_BUFFER_LEN];
-
-    let mut rx_buffer = [0u8; TCP_BUFFER_LEN];
-    let mut tx_buffer = [0u8; TCP_BUFFER_LEN];
+    let rx_buf = TCP_RX_BUFFER.init_with(|| [0u8; 2048]);
+    let tx_buf = TCP_TX_BUFFER.init_with(|| [0u8; 4096]);
 
     loop {
         let mut buffer = BumpBuffer::new(&mut buf);
         let mut client = MqttClient::new(&mut buffer);
-        let socket = TcpSocket::new(stack, &mut rx_buffer, &mut tx_buffer);
+        let socket = TcpSocket::new(stack, rx_buf, tx_buf);
 
         match connect(&mut client, socket).await {
             Ok(_) => {
