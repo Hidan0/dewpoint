@@ -97,20 +97,31 @@ async fn monitor_values(mut aht20: Aht20<I2c<'static, Async>, Delay>) {
     }
 }
 
+const MAX_SUCC_CONNECTIONS: u8 = 6;
+const SYNC_SNTP_S: u64 = 3600;
+const SYNC_SNTP_RETRY_S: u64 = 60;
+
 #[embassy_executor::task]
 async fn sync_time(stack: Stack<'static>) {
     let mut sntp_ip: Option<IpAddr> = None;
+    let mut succ_connections = 0u8;
 
     loop {
         match try_sync(stack, &mut sntp_ip).await {
             Ok(_) => {
                 info!("Synchronized time");
-                Timer::after(Duration::from_secs(3600)).await;
+                succ_connections += 1;
+                if succ_connections == MAX_SUCC_CONNECTIONS {
+                    sntp_ip = None;
+                    succ_connections = 0;
+                }
+                Timer::after(Duration::from_secs(SYNC_SNTP_S)).await;
             }
             Err(e) => {
                 error!("Failed to update timer: {}", e);
                 sntp_ip = None;
-                Timer::after(Duration::from_secs(60)).await;
+                succ_connections = 0;
+                Timer::after(Duration::from_secs(SYNC_SNTP_RETRY_S)).await;
             }
         }
     }
